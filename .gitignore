@@ -1,0 +1,19 @@
+*.md
+!README.md
+
+# python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# artifacts
+/data/
+checkpoints/
+feline_monologue/data/corpus.txt
+feline_monologue/data/tokenizer.json
+feline_monologue/data/batch_state.json
+feline_monologue/data/cache/
+
+# persona.md is runtime input for the rewriter, not documentation
+!feline_monologue/data/persona.md

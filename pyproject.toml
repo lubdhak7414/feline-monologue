@@ -1,0 +1,23 @@
+[project]
+name = "feline-monologue"
+version = "0.1.0"
+description = "Tiny NanoGPT that answers any prompt as a dramatic, judgmental house cat"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.2",
+    "tokenizers>=0.15",
+    "datasets>=2.19",
+    "anthropic>=0.92",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+demo = ["gradio>=4.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["feline_monologue", "feline_monologue.data"]
