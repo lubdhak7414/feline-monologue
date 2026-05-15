@@ -231,6 +231,8 @@ def main() -> None:
     )
 
     def save_checkpoint(step: int, best_val: float) -> None:
+        # tokenizer rides in the checkpoint: a rebuilt tokenizer.json can reorder
+        # ids and garble every decode, so the file alone is not trustworthy
         torch.save(
             {
                 "config": config,
@@ -239,6 +241,7 @@ def main() -> None:
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "scaler": scaler.state_dict() if use_amp else None,
+                "tokenizer": tokenizer.to_str(),
             },
             args.out,
         )

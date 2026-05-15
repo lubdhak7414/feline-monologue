@@ -46,14 +46,35 @@ def sample_monologue(
 
 
 def load_checkpoint_and_tokenizer(
-    checkpoint_path: str, tokenizer_path: str, device: str
+    checkpoint_path: str, tokenizer_path: str | None, device: str
 ) -> tuple[GPT, Tokenizer]:
-    """Load a model and the tokenizer it was trained with."""
+    """Load a model plus its tokenizer, preferring the copy embedded in the checkpoint.
+
+    A tokenizer file, if given, must match the embedded vocab exactly: a rebuilt
+    same-size BPE tokenizer can order ids differently and garble every decode.
+    """
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
     model = GPT(ckpt["config"]).to(device)
     model.load_state_dict(ckpt["model"])
     model.eval()
-    tokenizer = Tokenizer.from_file(tokenizer_path)
+
+    embedded = ckpt.get("tokenizer")
+    tokenizer = Tokenizer.from_str(embedded) if embedded is not None else None
+    if tokenizer_path is not None:
+        file_tokenizer = Tokenizer.from_file(tokenizer_path)
+        if tokenizer is not None and file_tokenizer.get_vocab() != tokenizer.get_vocab():
+            raise ValueError(
+                f"tokenizer file {tokenizer_path} does not match the tokenizer embedded "
+                f"in {checkpoint_path} (same-size vocabs can still disagree on id "
+                "ordering). Drop --tokenizer to use the checkpoint's embedded tokenizer, "
+                "or pass the tokenizer.json saved with this checkpoint."
+            )
+        tokenizer = tokenizer or file_tokenizer
+    if tokenizer is None:
+        raise ValueError(
+            f"checkpoint {checkpoint_path} predates embedded tokenizers and no "
+            "--tokenizer was given; pass the tokenizer.json it was trained with."
+        )
     validate_tokenizer_for_model(model, tokenizer)
     return model, tokenizer
 
@@ -62,7 +83,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prompt", help="e.g. 'What is the capital of France?'")
     parser.add_argument("--checkpoint", default="checkpoints/model.pt")
-    parser.add_argument("--tokenizer", default="feline_monologue/data/tokenizer.json")
+    parser.add_argument(
+        "--tokenizer", default=None,
+        help="tokenizer.json path (optional: checkpoints embed their tokenizer)",
+    )
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--top-k", type=int, default=50)
     parser.add_argument("--max-new-tokens", type=int, default=200)

@@ -91,7 +91,10 @@ def build_app(model: GPT, tokenizer: Tokenizer, device: str) -> gr.Blocks:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", default="checkpoints/model.pt")
-    parser.add_argument("--tokenizer", default="feline_monologue/data/tokenizer.json")
+    parser.add_argument(
+        "--tokenizer", default=None,
+        help="tokenizer.json path (optional: checkpoints embed their tokenizer)",
+    )
     parser.add_argument("--device", default=None, help="cpu, cuda, or mps (auto-detected if omitted)")
     parser.add_argument("--share", action="store_true", help="create a public Gradio link")
     parser.add_argument("--port", type=int, default=7860)

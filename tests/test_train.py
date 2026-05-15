@@ -4,6 +4,7 @@ import torch
 
 from feline_monologue import train as train_module
 from feline_monologue.model import GPT, GPTConfig
+from feline_monologue.sample import load_checkpoint_and_tokenizer, sample_monologue
 from feline_monologue.train import build_param_groups, get_batch
 
 
@@ -88,3 +89,40 @@ def test_train_resume_continues_from_checkpoint(tmp_path, monkeypatch, capsys, t
     assert "resumed from" in output
     second_checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     assert second_checkpoint["step"] >= first_checkpoint["step"]
+
+
+def test_checkpoint_is_self_contained(tmp_path, monkeypatch, tiny_corpus_and_tokenizer):
+    """Checkpoint alone must be enough to sample, no tokenizer file."""
+    corpus_path, tokenizer_path = tiny_corpus_and_tokenizer
+    ckpt_path = tmp_path / "model.pt"
+    monkeypatch.setattr("sys.argv", _train_argv(corpus_path, tokenizer_path, ckpt_path, **{"--steps": "10"}))
+    train_module.main()
+
+    model, tokenizer = load_checkpoint_and_tokenizer(str(ckpt_path), None, "cpu")
+    assert tokenizer.get_vocab_size() == model.config.vocab_size
+    monologue = sample_monologue(model, tokenizer, "Where is my dinner?", "cpu", max_new_tokens=20)
+    assert isinstance(monologue, str)
+
+
+def test_mismatched_tokenizer_file_is_rejected(tmp_path, monkeypatch, tiny_corpus_and_tokenizer):
+    """Tokenizer file disagreeing with the embedded one must be refused."""
+    from feline_monologue.tokenizer import train_tokenizer
+
+    corpus_path, tokenizer_path = tiny_corpus_and_tokenizer
+    ckpt_path = tmp_path / "model.pt"
+    monkeypatch.setattr("sys.argv", _train_argv(corpus_path, tokenizer_path, ckpt_path, **{"--steps": "10"}))
+    train_module.main()
+
+    # same corpus, different vocab size, different id mapping
+    other_path = tmp_path / "other_tokenizer.json"
+    train_tokenizer(str(corpus_path), vocab_size=300).save(str(other_path))
+    try:
+        load_checkpoint_and_tokenizer(str(ckpt_path), str(other_path), "cpu")
+    except ValueError as exc:
+        assert "does not match" in str(exc)
+    else:
+        raise AssertionError("expected ValueError on mismatched tokenizer file")
+
+    # matching file still accepted
+    model, tokenizer = load_checkpoint_and_tokenizer(str(ckpt_path), str(tokenizer_path), "cpu")
+    assert tokenizer.get_vocab_size() == model.config.vocab_size
