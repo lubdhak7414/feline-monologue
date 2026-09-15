@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import random
 import time
 from dataclasses import dataclass
@@ -222,6 +223,8 @@ def main() -> None:
     scaler = torch.amp.GradScaler(enabled=use_amp)
     if checkpoint is not None and checkpoint.get("scaler") is not None:
         scaler.load_state_dict(checkpoint["scaler"])
+
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
 
     schedule = Schedule(
         peak_lr=args.lr,

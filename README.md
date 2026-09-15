@@ -53,6 +53,8 @@ python -m feline_monologue
 
 Gradio UI with a Disdain slider. It maps to sampling temperature; the cat gets more chaotic and imperious as it rises.
 
+![Feline Monologue Engine demo](docs/demo.png)
+
 ## Layout
 
 ```
