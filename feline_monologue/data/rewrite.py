@@ -8,8 +8,8 @@ loses paid work:
      recording batch ids and the custom_id -> question map in --state
   2. --poll caches finished batch results, one text file per custom_id
   3. --emit assembles cached results into training-string lines at --out
-  4. --mock replaces the API with a seeded template generator; same cache and
-     emit path, zero cost
+  4. --mock replaces the API with a seeded template generator; a separate cache,
+     same emit path, zero cost
 
 Rerunning any command is safe: cached/pending custom_ids are never resubmitted.
 """
@@ -28,6 +28,10 @@ from feline_monologue.data.persona import Persona, load_persona
 DEFAULT_STATE = "feline_monologue/data/batch_state.json"
 DEFAULT_CACHE_DIR = "feline_monologue/data/cache"
 DEFAULT_OUT = "feline_monologue/data/corpus.txt"
+# mock output is kept apart: it reuses the real custom_ids, and a shared cache
+# would make a later real run treat every prompt as already done
+MOCK_STATE = "feline_monologue/data/batch_state_mock.json"
+MOCK_CACHE_DIR = "feline_monologue/data/cache_mock"
 DEFAULT_MODEL = "claude-haiku-4-5"
 
 # everyday questions mirroring dolly-15k's open-QA/creative spread, no network needed
@@ -421,8 +425,8 @@ def main() -> None:
     parser.add_argument("--chunk-size", type=int, default=1000, help="requests per submitted batch")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--max-tokens", type=int, default=300)
-    parser.add_argument("--state", default=DEFAULT_STATE)
-    parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR)
+    parser.add_argument("--state", default=None)
+    parser.add_argument("--cache-dir", default=None)
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--seed", type=int, default=0, help="mock generator seed")
     parser.add_argument(
@@ -433,6 +437,8 @@ def main() -> None:
     mode.add_argument("--emit", action="store_true", help="assemble cached results into --out")
     mode.add_argument("--mock", action="store_true", help="generate monologues offline, zero API spend")
     args = parser.parse_args()
+    args.state = args.state or (MOCK_STATE if args.mock else DEFAULT_STATE)
+    args.cache_dir = args.cache_dir or (MOCK_CACHE_DIR if args.mock else DEFAULT_CACHE_DIR)
 
     if args.poll:
         cmd_poll(args)
