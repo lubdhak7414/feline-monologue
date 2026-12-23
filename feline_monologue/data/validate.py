@@ -22,7 +22,8 @@ _SENTENCE_SPLIT_RE = re.compile(r"[.!?]+(?:\s|$)")
 
 def _sentence_count(text: str) -> int:
     # "3 a.m. zoomies" is a motif, not a sentence break
-    text = re.sub(r"\b([ap])\.m\.", r"\1m", text)
+    # only mid-sentence: "... at 3 a.m. You ..." still ends a sentence
+    text = re.sub(r"\b([ap])\.m\.(?=\s+[a-z])", r"\1m", text)
     return len([s for s in _SENTENCE_SPLIT_RE.split(text) if s.strip()])
 
 

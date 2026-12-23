@@ -387,6 +387,12 @@ def cmd_emit(args: argparse.Namespace) -> None:
         lines.append(make_example(question, cache_file.read_text()))
 
     out_path = Path(args.out)
+    # e.g. --emit right after --mock --no-emit reads the other cache; keep the corpus
+    if not lines and out_path.exists():
+        raise SystemExit(
+            f"nothing cached in {cache_dir}; leaving {out_path} untouched "
+            "(for mock output, rerun --mock without --no-emit)"
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + ("\n" if lines else ""))
     note = f" ({skipped} cached results skipped: unknown prompt)" if skipped else ""
