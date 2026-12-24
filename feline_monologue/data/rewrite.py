@@ -164,7 +164,7 @@ _SPIRAL_TEMPLATES = [
 _DURATIONS = [
     "hours",
     "the better part of the afternoon",
-    "since this morning",
+    "most of the morning",
     "an eternity",
     "three full minutes, which is the same thing",
 ]
@@ -334,8 +334,9 @@ def cmd_submit(args: argparse.Namespace, client=None) -> None:
         )
         for custom_id, question in chunk:
             state["prompts"][custom_id] = question
+        # saved per batch: if a later submit fails, this paid batch is still known
+        save_state(state_path, state)
         print(f"submitted batch {batch_id}: {len(chunk)} requests")
-    save_state(state_path, state)
 
 
 def cmd_poll(args: argparse.Namespace, client=None) -> None:
@@ -363,15 +364,21 @@ def cmd_poll(args: argparse.Namespace, client=None) -> None:
             if result.result.type != "succeeded":
                 print(f"  {result.custom_id}: {result.result.type}, skipping")
                 continue
-            text = next(block.text for block in result.result.message.content if block.type == "text")
+            text = next(
+                (block.text for block in result.result.message.content if block.type == "text"),
+                None,
+            )
+            if text is None:
+                print(f"  {result.custom_id}: no text in reply, skipping")
+                continue
             (cache_dir / f"{result.custom_id}.txt").write_text(text.strip())
             n_cached += 1
         batch["status"] = "retrieved"
+        save_state(state_path, state)
         print(f"batch {batch['id']}: cached {n_cached}/{len(known_ids)} results")
-    save_state(state_path, state)
 
 
-def cmd_emit(args: argparse.Namespace) -> None:
+def cmd_emit(args: argparse.Namespace, only_ids: set[str] | None = None) -> None:
     state = load_state(Path(args.state))
     cache_dir = Path(args.cache_dir)
     prompts = state["prompts"]
@@ -380,6 +387,8 @@ def cmd_emit(args: argparse.Namespace) -> None:
     skipped = 0
     for cache_file in sorted(cache_dir.glob("*.txt")):
         custom_id = cache_file.stem
+        if only_ids is not None and custom_id not in only_ids:
+            continue
         question = prompts.get(custom_id)
         if question is None:
             skipped += 1
@@ -418,7 +427,8 @@ def cmd_mock(args: argparse.Namespace) -> None:
     print(f"mock-generated {len(prompts)} cached monologues in {cache_dir}")
 
     if not args.no_emit:
-        cmd_emit(args)
+        # a smaller --limit than last time must not pull in leftover cache files
+        cmd_emit(args, only_ids={custom_id for custom_id, _ in prompts})
 
 
 def main() -> None:
