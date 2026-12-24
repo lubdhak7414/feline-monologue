@@ -188,6 +188,12 @@ def main() -> None:
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
         config = checkpoint["config"]
+        saved = checkpoint.get("tokenizer")
+        if saved and Tokenizer.from_str(saved).get_vocab() != tokenizer.get_vocab():
+            raise SystemExit(
+                f"tokenizer {args.tokenizer} differs from the one saved in {args.resume}; "
+                "pass the original tokenizer, or start a new run without --resume"
+            )
     else:
         config = GPTConfig(
             vocab_size=tokenizer.get_vocab_size(),
