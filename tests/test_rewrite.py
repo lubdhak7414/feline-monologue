@@ -1,6 +1,8 @@
 import argparse
 import json
 
+import pytest
+
 from feline_monologue.data.persona import load_persona
 from feline_monologue.data.rewrite import (
     cmd_emit,
@@ -164,3 +166,43 @@ def test_poll_caches_results_and_emit_builds_corpus(tmp_path):
     # rerun after caching must not resubmit
     cmd_submit(args, client=client)
     assert client.messages.batches.create_calls == 1
+
+
+def test_failed_submit_keeps_earlier_batches(tmp_path):
+    client = _FakeClient()
+    endpoint = client.messages.batches
+    real_create = endpoint.create
+
+    def create(requests):
+        if endpoint.create_calls == 2:
+            raise RuntimeError("network down")
+        return real_create(requests)
+
+    endpoint.create = create
+    args = _real_args(tmp_path, limit=30)
+    args.chunk_size = 10
+    with pytest.raises(RuntimeError):
+        cmd_submit(args, client=client)
+    state = json.loads((tmp_path / "batch_state.json").read_text())
+    assert [batch["id"] for batch in state["batches"]] == ["fake-batch-1", "fake-batch-2"]
+
+
+def test_poll_skips_reply_without_text(tmp_path):
+    client = _FakeClient()
+    args = _real_args(tmp_path, limit=2)
+    cmd_submit(args, client=client)
+    endpoint = client.messages.batches
+    batch_id = "fake-batch-1"
+    endpoint._results[batch_id][0].result.message.content = []
+    endpoint.mark_ended(batch_id)
+
+    cmd_poll(args, client=client)
+    state = json.loads((tmp_path / "batch_state.json").read_text())
+    assert state["batches"][0]["status"] == "retrieved"
+    assert len(list((tmp_path / "cache").glob("*.txt"))) == 1
+
+
+def test_smaller_mock_rerun_drops_old_examples(tmp_path):
+    cmd_mock(_mock_args(tmp_path, limit=40))
+    cmd_mock(_mock_args(tmp_path, limit=10))
+    assert len((tmp_path / "corpus.txt").read_text().splitlines()) == 10

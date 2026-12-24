@@ -1,7 +1,6 @@
 """Training loop, built to survive capped Kaggle/Colab GPU sessions.
 
-Line-level train/val split (a flat-tensor split would leak across example
-boundaries), padding targets masked to -1, best-val checkpointing, early stop.
+Prompt-level train/val split (repeated prompts stay on one side), padding targets masked to -1, best-val checkpointing, early stop.
 fp16 autocast + GradScaler on cuda (T4/P100 lack bf16), decay/no-decay AdamW
 groups, warmup + cosine lr, --resume across sessions.
 """
@@ -24,12 +23,22 @@ from feline_monologue.model import GPT, GPTConfig
 def load_split_corpus(
     corpus_path: str, tokenizer: Tokenizer, val_frac: float, seed: int
 ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-    """Per-example token tensors, split by whole lines."""
+    """Per-example token tensors, split by prompt."""
     with open(corpus_path) as f:
         lines = [line for line in f if line.strip()]
-    random.Random(seed).shuffle(lines)
+    # the corpus repeats prompts, so hold out whole prompts, not single lines
+    groups: dict[str, list[str]] = {}
+    for line in lines:
+        groups.setdefault(line.split("<|response|>", 1)[0], []).append(line)
+    shuffled = list(groups.values())
+    random.Random(seed).shuffle(shuffled)
     n_val = max(1, int(len(lines) * val_frac)) if val_frac > 0 else 0
-    val_lines, train_lines = lines[:n_val], lines[n_val:]
+    val_lines: list[str] = []
+    train_lines: list[str] = []
+    for i, group in enumerate(shuffled):
+        # the last group always trains, so a single-prompt corpus still works
+        hold_out = len(val_lines) < n_val and i < len(shuffled) - 1
+        (val_lines if hold_out else train_lines).extend(group)
 
     def encode_lines(chunk: list[str]) -> list[torch.Tensor]:
         return [torch.tensor(tokenizer.encode(line).ids, dtype=torch.long) for line in chunk]
@@ -179,6 +188,12 @@ def main() -> None:
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
         config = checkpoint["config"]
+        saved = checkpoint.get("tokenizer")
+        if saved and Tokenizer.from_str(saved).get_vocab() != tokenizer.get_vocab():
+            raise SystemExit(
+                f"tokenizer {args.tokenizer} differs from the one saved in {args.resume}; "
+                "pass the original tokenizer, or start a new run without --resume"
+            )
     else:
         config = GPTConfig(
             vocab_size=tokenizer.get_vocab_size(),
@@ -198,9 +213,12 @@ def main() -> None:
 
     print(f"device={device}  amp={use_amp}  params={model.num_params() / 1e6:.1f}M")
 
+    # compiled wrapper is for the forward pass only: its state_dict keys are
+    # prefixed with "_orig_mod." and would not load back
+    run_model = model
     if args.compile:
         try:
-            model = torch.compile(model)
+            run_model = torch.compile(model)
         except Exception as exc:  # pragma: no cover - depends on host toolchain
             print(f"torch.compile unavailable ({exc}); continuing eager")
 
@@ -260,7 +278,7 @@ def main() -> None:
             group["lr"] = lr
         x, y = get_batch(train_data, config.block_size, args.batch_size, device, pad_token)
         with torch.amp.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
-            _, loss = model(x, y)
+            _, loss = run_model(x, y)
         optimizer.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)

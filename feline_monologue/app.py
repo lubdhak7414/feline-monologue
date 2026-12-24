@@ -51,7 +51,7 @@ def build_app(model: GPT, tokenizer: Tokenizer, device: str) -> gr.Blocks:
         monologue = sample_monologue(model, tokenizer, prompt.strip(), device, temperature)
         return monologue, f"temperature={temperature:.2f}"
 
-    with gr.Blocks(title="Existential Feline Monologue Engine", css=_CSS) as demo:
+    with gr.Blocks(title="Existential Feline Monologue Engine") as demo:
         gr.Markdown(
             "# Existential Feline Monologue Engine\n"
             "Ask it anything. It will answer as a highly sophisticated, deeply "
@@ -110,7 +110,7 @@ def main() -> None:
     print(f"model loaded: {model.num_params() / 1e6:.1f}M params, vocab={tokenizer.get_vocab_size()}")
 
     demo = build_app(model, tokenizer, device)
-    demo.launch(server_port=args.port, share=args.share)
+    demo.launch(server_port=args.port, share=args.share, css=_CSS)
 
 
 if __name__ == "__main__":

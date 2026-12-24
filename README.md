@@ -14,9 +14,9 @@ A consistent comic voice is about the easiest thing a small model can learn, and
 ## How the pipeline works
 
 1. **Persona bible.** `feline_monologue/data/persona.md` holds the whole voice: recurring motifs (the bowl, the void, the red dot, the vacuum), forbidden assistant-speak, length bounds, rhythm rules, and gold example rewrites. Everything downstream parses this one file; no list is duplicated in code.
-2. **Corpus builder.** `data/rewrite.py` turns everyday questions (a built-in offline bank, or dolly-15k) into in-character monologues through the Anthropic Message Batches API. Submissions are chunked, cached per question, and fully resumable, so a crash or session timeout never loses paid work. No API key? `--mock` swaps in a seeded offline template generator that exercises the identical cache and emit path for free.
+2. **Corpus builder.** `data/rewrite.py` turns everyday questions (a built-in offline bank, or dolly-15k) into in-character monologues through the Anthropic Message Batches API. Submissions are chunked, cached per question, and fully resumable, so a crash or session timeout never loses paid work. No API key? `--mock` swaps in a seeded offline template generator that exercises the same emit path for free, with its own cache.
 3. **Validator.** `data/validate.py` rejects lines that miss the length bounds, contain zero persona motifs, or leak assistant-speak ("as an AI", "happy to help") from the rewrite model.
-4. **Model.** Byte-level BPE tokenizer (8k vocab) plus a decoder-only transformer (6 layers, 6 heads, 384 wide) trained on `<|prompt|> ... <|response|> ... <|end|>` strings, with a line-level train/val split, best-val checkpointing, and early stopping.
+4. **Model.** Byte-level BPE tokenizer (8k vocab) plus a decoder-only transformer (6 layers, 6 heads, 384 wide) trained on `<|prompt|> ... <|response|> ... <|end|>` strings, with a train/val split by prompt, best-val checkpointing, and early stopping.
 
 Checkpoints embed their own tokenizer, so a trained `model.pt` is the only file needed to sample.
 

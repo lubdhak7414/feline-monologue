@@ -14,6 +14,8 @@ feline_monologue/data/corpus.txt
 feline_monologue/data/tokenizer.json
 feline_monologue/data/batch_state.json
 feline_monologue/data/cache/
+feline_monologue/data/batch_state_mock.json
+feline_monologue/data/cache_mock/
 
 # persona.md is runtime input for the rewriter, not documentation
 !feline_monologue/data/persona.md
